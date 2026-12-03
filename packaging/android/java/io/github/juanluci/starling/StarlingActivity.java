@@ -181,6 +181,7 @@ public class StarlingActivity extends NativeActivity {
         StartupRecovery.begin(this);
         loadGame();
         // Before super.onCreate starts the game's thread, which reads it first thing.
+        BundledMods.install(this, sharedFolder(this));
         onStorage(sharedFolder(this));
         super.onCreate(savedInstanceState);
         // Made here, on the UI thread: the game reads and writes it from its own.

@@ -181,6 +181,8 @@ def assets(out):
     zip_folder(HERE.parent / "lowbudget" / "pack", folder / "lowbudget.zip")
     zip_folder(HERE.parent / "shaderpacks" / "starling-visuals", folder / "StarlingVisuals.zip")
     shutil.copyfile(folder / "StarlingVisuals.zip", out / "StarlingVisuals.zip")
+    # The content mod the app installs by itself (BundledMods.java): Create.
+    shutil.copyfile(HERE / "bundled" / "create.hmod", folder / "create.hmod")
     return folder
 
 
