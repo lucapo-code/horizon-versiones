@@ -1,0 +1,8 @@
+# Create (cinetica): ejes y engranajes que giran, movidos por el motor creativo.
+# Mod nativo (trait mod). Va junto al mod de contenido "create" (create.hmod), que declara los bloques.
+[mod]
+id = "create_kinetics"
+version = "0.1.0"
+
+[api]
+path = "engine"
