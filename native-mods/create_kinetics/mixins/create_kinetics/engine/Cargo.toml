@@ -1,0 +1,8 @@
+[package]
+name = "mod-create_kinetics"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+# El lanzador apunta esto al codigo de Horizon con el que compila el juego.
+horizon-client = { git = "https://github.com/horizon-rust/horizon" }
