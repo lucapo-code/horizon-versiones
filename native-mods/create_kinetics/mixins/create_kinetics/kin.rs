@@ -1,9 +1,9 @@
-//! Cinetica minima de Create: el motor creativo mueve ejes y engranajes pequenos.
-//!
-//! El servidor calcula la velocidad (RPM con signo) de cada eje/engranaje buscando, por la red de piezas
-//! conectadas, un motor creativo, y la guarda en el `nbt` de su entidad de bloque (se sincroniza a los
-//! clientes). El cliente dibuja la pieza giratoria (`create:shaft_rotor` / `create:cogwheel_rotor`, bloques
-//! ocultos con los modelos originales); el bloque en si no se dibuja.
+// Cinetica minima de Create: el motor creativo mueve ejes y engranajes pequenos.
+//
+// El servidor calcula la velocidad (RPM con signo) de cada eje/engranaje buscando, por la red de piezas
+// conectadas, un motor creativo, y la guarda en el `nbt` de su entidad de bloque (se sincroniza a los
+// clientes). El cliente dibuja la pieza giratoria (`create:shaft_rotor` / `create:cogwheel_rotor`, bloques
+// ocultos con los modelos originales); el bloque en si no se dibuja.
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicU32, Ordering};
 
