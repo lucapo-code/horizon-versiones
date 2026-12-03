@@ -1,0 +1,38 @@
+name: create-hmod
+# Genera y comprueba el mod de contenido "create" (.hmod) a partir del jar oficial de Create 1.21.1.
+# El jar se descarga de Modrinth y se verifica por SHA-512; nada de el se sube: solo se lee la estructura
+# (nombres y propiedades de estado). Las texturas/modelos/sonidos los descarga el juego en el dispositivo.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust estable
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Compilar cargo-horizon-mod
+        run: cargo build --release -p cargo-horizon-mod
+      - name: Descargar y verificar el jar de Create
+        run: |
+          curl -sSL -A "lucapo-code/horizon-create-port" -o create.jar \
+            https://cdn.modrinth.com/data/LNytGWDc/versions/UjX6dr61/create-1.21.1-6.0.10.jar
+          echo "11cc8fc049d2f67f6548c7abfada6b82a3adb5c7ca410a742de04bbca76e03862c518721b88d806f6e6d768a4d68531fdb903a85859b25d1484d550cc7bafd4b  create.jar" | sha512sum -c -
+      - name: Generar el mod
+        run: python3 tools/create_hmod/gen_create.py create.jar create-mod
+      - name: Construir y comprobar el .hmod
+        run: |
+          export PATH="$PWD/target/release:$PATH"
+          cd create-mod
+          cargo horizon-mod build 2>&1 | tail -30
+          ls -l target/horizon-mod/
+          cargo horizon-mod check target/horizon-mod/create.hmod 2>&1 | tail -40
+      - uses: actions/upload-artifact@v4
+        with:
+          name: create-hmod
+          path: create-mod/target/horizon-mod/create.hmod
+          if-no-files-found: error
