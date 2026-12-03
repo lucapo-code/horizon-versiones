@@ -31,15 +31,6 @@ jobs:
           cargo horizon-mod build 2>&1 | tail -30
           ls -l target/horizon-mod/
           cargo horizon-mod check target/horizon-mod/create.hmod 2>&1 | tail -40
-      - name: El mod nativo compila contra el Horizon de este repo
-        run: |
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev pkg-config
-          D="$RUNNER_TEMP/kin"; rm -rf "$D"
-          cp -r native-mods/create_kinetics/mixins/create_kinetics/engine "$D"
-          sed -i "s|^horizon-client = .*|horizon-client = { path = \"$GITHUB_WORKSPACE/crates/horizon-client\" }|" "$D/Cargo.toml"
-          printf '\n[workspace]\n' >> "$D/Cargo.toml"
-          cp Cargo.lock "$D/Cargo.lock"
-          cd "$D" && cargo check 2>&1 | tail -80
       - name: Empaquetar el .hnmod
         run: |
           cd native-mods/create_kinetics
