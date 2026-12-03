@@ -1,8 +1,70 @@
 # Create (cinetica): ejes y engranajes que giran, movidos por el motor creativo.
-# Mod nativo (trait mod). Va junto al mod de contenido "create" (create.hmod), que declara los bloques.
+# Va junto al mod de contenido "create" (create.hmod), que declara los bloques.
 [mod]
 id = "create_kinetics"
 version = "0.1.0"
 
-[api]
-path = "engine"
+[[module]]
+id = "kin"
+file = "crates/horizon-client/src/game.rs"
+name = "create_kin"
+source = "kin.rs"
+
+[[injection]]
+id = "kin_entity"
+hook = "block_entity"
+hook_version = 1
+kind = "HEAD"
+helper = "entity.rs"
+bindings = [
+  { name = "block", ty = "&str", value = "block" },
+  { name = "entity", ty = "&mut Option<(String, horizon_client::mod_api::Compound)>", value = "&mut *entity" },
+]
+
+[[injection]]
+id = "kin_ticks"
+hook = "block_entity_ticks"
+hook_version = 1
+kind = "HEAD"
+helper = "ticks.rs"
+bindings = [
+  { name = "block", ty = "&str", value = "block" },
+  { name = "ticks", ty = "&mut bool", value = "&mut *ticks" },
+]
+
+[[injection]]
+id = "kin_tick"
+hook = "block_entity_tick"
+hook_version = 1
+kind = "HEAD"
+helper = "tick.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+  { name = "pos", ty = "[i32; 3]", value = "pos" },
+  { name = "entity", ty = "&mut horizon_client::mod_api::ModBlockEntity", value = "&mut *entity" },
+]
+
+[[injection]]
+id = "kin_update_tag"
+hook = "block_entity_update_tag"
+hook_version = 1
+kind = "HEAD"
+helper = "update_tag.rs"
+bindings = [
+  { name = "entity", ty = "&horizon_client::mod_api::ModBlockEntity", value = "entity" },
+  { name = "tag", ty = "&mut Option<horizon_client::mod_api::Compound>", value = "&mut *tag" },
+]
+
+[[injection]]
+id = "kin_submit"
+hook = "block_entity_submit"
+hook_version = 1
+kind = "HEAD"
+helper = "submit.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+  { name = "block", ty = "&str", value = "block" },
+  { name = "state", ty = "horizon_client::mod_api::BlockStateId", value = "state" },
+  { name = "entity", ty = "&horizon_client::mod_api::ModBlockEntity", value = "entity" },
+  { name = "draw", ty = "&mut horizon_client::mod_api::BlockEntityDraw", value = "&mut *draw" },
+]
