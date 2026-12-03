@@ -121,6 +121,27 @@ def main(jar, out):
         w(f"data/{NS}/horizon/item/{name}.json", {"template": "minecraft:stick"})
     w("data/minecraft/tags/block/mineable/pickaxe.json", {"values": [f"{NS}:{b}" for b in sorted(block_names)]})
 
+    # --- Cinetica: ejes y engranajes los dibuja el mod nativo create_kinetics (pieza giratoria). ---
+    # El bloque en si no se dibuja (modelo vacio, plantilla que no tapa a los vecinos) y la pieza que gira
+    # es un bloque oculto (`*_rotor`) que usa los modelos originales del jar.
+    for name in ("shaft", "cogwheel"):
+        if name not in block_names:
+            continue
+        p = os.path.join(out, f"data/{NS}/horizon/block/{name}.json")
+        b = json.load(open(p))
+        b["template"] = "minecraft:glass"
+        w(f"data/{NS}/horizon/block/{name}.json", b)
+        w(f"assets/{NS}/blockstates/{name}.json", {"variants": {
+            f"axis={a}": {"model": f"{NS}:block/empty"} for a in ("x", "y", "z")}})
+        rot = {"x": {"x": 90, "y": 90}, "y": {}, "z": {"x": 90, "y": 180}}
+        w(f"assets/{NS}/blockstates/{name}_rotor.json", {"variants": {
+            f"axis={a}": {"model": f"{NS}:block/{name}", **rot[a]} for a in ("x", "y", "z")}})
+        w(f"data/{NS}/horizon/block/{name}_rotor.json", {
+            "template": "minecraft:stone", "properties": {"hardness": 2.0}, "item": False,
+            "state_properties": {"axis": {"type": "enum", "values": ["y", "x", "z"]}},
+            "default_state": {"axis": "y"}})
+    w(f"assets/{NS}/models/block/empty.json", {"elements": []})
+
     tab_items = [f"{NS}:{b}" for b, _ in blocks if b in item_models] + [f"{NS}:{i}" for i in items]
     icon = f"{NS}:andesite_alloy" if "andesite_alloy" in items else tab_items[0]
     w(f"data/{NS}/horizon/creative_tab/create.json", {"title": "Create", "icon": icon, "items": tab_items})
