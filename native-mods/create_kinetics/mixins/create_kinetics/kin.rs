@@ -27,6 +27,11 @@ fn ours(block: &str) -> bool {
     block == SHAFT || block == COG
 }
 
+/// Tienen entidad de bloque (para dibujar lo que gira): ejes, engranajes y el motor creativo.
+fn has_entity(block: &str) -> bool {
+    ours(block) || block == MOTOR
+}
+
 fn direction(name: &str) -> Option<[i32; 3]> {
     match name {
         "north" => Some([0, 0, -1]),
@@ -141,13 +146,13 @@ fn stored_speed(nbt: &Compound) -> i32 {
 
 /// Ejes y engranajes tienen entidad de bloque (guarda su velocidad).
 pub fn entity(block: &str, entity: &mut Option<(String, Compound)>) {
-    if entity.is_none() && ours(block) {
+    if entity.is_none() && has_entity(block) {
         *entity = Some((block.to_string(), Compound::new()));
     }
 }
 
 pub fn ticks(block: &str, ticks: &mut bool) {
-    if ours(block) {
+    if has_entity(block) {
         *ticks = true;
     }
 }
@@ -173,11 +178,16 @@ pub fn tick(host: &mut dyn Host, pos: [i32; 3], entity: &mut ModBlockEntity) {
 
 /// Lo que reciben los clientes: la velocidad.
 pub fn update_tag(entity: &ModBlockEntity, tag: &mut Option<Compound>) {
-    if tag.is_some() || !ours(&entity.id) {
+    if tag.is_some() || !has_entity(&entity.id) {
         return;
     }
+    let speed = if entity.id == MOTOR {
+        MOTOR_RPM
+    } else {
+        stored_speed(&entity.nbt)
+    };
     let mut out = Compound::new();
-    out.insert("speed".into(), Tag::Int(stored_speed(&entity.nbt)));
+    out.insert("speed".into(), Tag::Int(speed));
     *tag = Some(out);
 }
 
@@ -189,6 +199,26 @@ pub fn submit(
     entity: &ModBlockEntity,
     draw: &mut BlockEntityDraw,
 ) {
+    if block == MOTOR {
+        // El eje corto del motor creativo gira (el cuerpo no): el bloque oculto
+        // `creative_motor_rotor` usa el medio eje original, orientado como el motor.
+        let facing = host
+            .block_state_property(state, "facing")
+            .unwrap_or("south")
+            .to_string();
+        let about = match facing.as_str() {
+            "east" | "west" => [1.0, 0.0, 0.0],
+            "up" | "down" => [0.0, 1.0, 0.0],
+            _ => [0.0, 0.0, 1.0],
+        };
+        let ticks = draw.game_time.rem_euclid(1200) as f32 + draw.partial;
+        let angle = MOTOR_RPM as f32 * 6.0 * ticks / 20.0;
+        draw.push();
+        draw.rotate_about(about, angle, [0.5, 0.5, 0.5]);
+        host.draw_block(draw, "create:creative_motor_rotor", &[("facing", facing.as_str())]);
+        draw.pop();
+        return;
+    }
     let rotor = match block {
         SHAFT => "create:shaft_rotor",
         COG => "create:cogwheel_rotor",

@@ -26,6 +26,47 @@ def jload(raw):
         return json.loads(s)
 
 
+# Modelos de vanilla que llenan el bloque entero (los demas no: el bloque no debe tapar a sus vecinos).
+VANILLA_FULL = {
+    "block/cube", "block/cube_all", "block/cube_column", "block/cube_column_horizontal",
+    "block/cube_bottom_top", "block/cube_mirrored", "block/cube_mirrored_all", "block/cube_top",
+    "block/orientable", "block/orientable_with_bottom", "block/cube_directional",
+}
+
+
+def full_model(z, ref, depth=0):
+    """True si el modelo `ref` llena el cubo entero (caras de los vecinos tapadas de verdad)."""
+    if depth > 8 or not isinstance(ref, str):
+        return False
+    ns, _, path = ref.partition(":") if ":" in ref else ("minecraft", "", ref)
+    if ns != NS:
+        return path in VANILLA_FULL
+    try:
+        m = jload(z.read(f"assets/{NS}/models/{path}.json"))
+    except Exception:
+        return False
+    elements = m.get("elements")
+    if elements:
+        return any(e.get("from") == [0, 0, 0] and e.get("to") == [16, 16, 16]
+                   and len(e.get("faces", {})) == 6 and "rotation" not in e for e in elements)
+    return full_model(z, m.get("parent"), depth + 1)
+
+
+def is_full_block(z, name):
+    """El modelo por defecto del blockstate llena el cubo? (multipart, modelos raros: no)."""
+    try:
+        spec = jload(z.read(f"assets/{NS}/blockstates/{name}.json"))
+        variants = spec.get("variants")
+        if not variants:
+            return False
+        v = next(iter(variants.values()))
+        if isinstance(v, list):
+            v = v[0]
+        return full_model(z, v.get("model"))
+    except Exception:
+        return False
+
+
 def collect(spec, props):
     """Reune propiedades y valores vistos en un blockstate (variants o multipart)."""
     if "variants" in spec:
@@ -106,7 +147,10 @@ def main(jar, out):
 
     for name, (sp, default) in blocks:
         has_item = name in item_models
-        b = {"template": "minecraft:stone", "properties": {"hardness": 2.0}, "item": has_item}
+        # Un bloque que no llena el cubo no usa una plantilla opaca: taparia las caras de los vecinos
+        # (el bloque de abajo se veria invisible).
+        template = "minecraft:stone" if is_full_block(z, name) else "minecraft:glass"
+        b = {"template": template, "properties": {"hardness": 2.0}, "item": has_item}
         if sp:
             b["state_properties"] = sp
             b["default_state"] = default
@@ -141,6 +185,22 @@ def main(jar, out):
             "state_properties": {"axis": {"type": "enum", "values": ["y", "x", "z"]}},
             "default_state": {"axis": "y"}})
     w(f"assets/{NS}/models/block/empty.json", {"elements": []})
+
+    # Motor creativo: el cuerpo se dibuja como siempre; su eje corto gira (create_kinetics) como el bloque
+    # oculto `creative_motor_rotor`, con el medio eje original (`shaft_half`, que sale hacia el sur).
+    if "creative_motor" in block_names:
+        p = os.path.join(out, f"data/{NS}/horizon/block/creative_motor.json")
+        b = json.load(open(p))
+        b["template"] = "minecraft:glass"
+        w(f"data/{NS}/horizon/block/creative_motor.json", b)
+        turn = {"south": {}, "west": {"y": 90}, "north": {"y": 180}, "east": {"y": 270},
+                "up": {"x": 90}, "down": {"x": 270}}
+        w(f"assets/{NS}/blockstates/creative_motor_rotor.json", {"variants": {
+            f"facing={f}": {"model": f"{NS}:block/shaft_half", **t} for f, t in turn.items()}})
+        w(f"data/{NS}/horizon/block/creative_motor_rotor.json", {
+            "template": "minecraft:stone", "properties": {"hardness": 2.0}, "item": False,
+            "state_properties": {"facing": {"type": "enum", "values": sorted(turn)}},
+            "default_state": {"facing": "south"}})
 
     tab_items = [f"{NS}:{b}" for b, _ in blocks if b in item_models] + [f"{NS}:{i}" for i in items]
     icon = f"{NS}:andesite_alloy" if "andesite_alloy" in items else tab_items[0]
