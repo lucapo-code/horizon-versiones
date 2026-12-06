@@ -1,6 +1,7 @@
 name: native-v7a
-# Compila el juego (Starling, armeabi-v7a) con el mod nativo create_kinetics dentro, con el mismo script que usa
-# native-mods.yml (packaging/android/native_build.sh). Deja la libreria, build.json y el APK como artefacto.
+# Compila Starling armeabi-v7a con el Create de contenido que va embebido en
+# packaging/android/bundled/create.hmod. No aplica el mod nativo create_kinetics:
+# la cinetica sale del motor de contenido del juego y del JSON de Create 0.3.0.
 on:
   workflow_dispatch:
 permissions:
@@ -10,8 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 175
     env:
-      NATIVE_CACHE: ${{ github.workspace }}/../native-cache
       ABI: armeabi-v7a
+      PROFILE: fast
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,6 +34,16 @@ jobs:
           rustup toolchain install stable --profile minimal --target armv7-linux-androideabi
           rustup default stable
           cargo install cargo-ndk --version 3.5.4 --locked
+      - name: Usar la clave estable del fork
+        env:
+          KEYSTORE: ${{ secrets.STARLING_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          test -n "$KEYSTORE" || { echo "Falta STARLING_DEBUG_KEYSTORE_BASE64"; exit 1; }
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/starling-debug.jks"
+          echo "HORIZON_ANDROID_KEYSTORE=$RUNNER_TEMP/starling-debug.jks" >> "$GITHUB_ENV"
+          echo "HORIZON_ANDROID_KEY_ALIAS=horizon-debug" >> "$GITHUB_ENV"
+          echo "HORIZON_ANDROID_STORE_PASSWORD=android" >> "$GITHUB_ENV"
+          echo "HORIZON_ANDROID_KEY_PASSWORD=android" >> "$GITHUB_ENV"
       - name: Hacer lugar (swap)
         run: |
           sudo swapoff -a || true
@@ -44,12 +55,17 @@ jobs:
           sudo mkswap "$where/release.swap" > /dev/null
           sudo swapon "$where/release.swap"
           echo "CARGO_BUILD_JOBS=3" >> "$GITHUB_ENV"
-      - name: Compilar con create_kinetics
+      - name: Compilar APK v7a con Create 0.3.0 embebido, sin create_kinetics nativo
         run: |
-          bash source/packaging/android/native_build.sh source out source/native-mods/create_kinetics/mixins/create_kinetics
-          ls -l out
+          cd source
+          python3 packaging/android/build_apk.py --abi "$ABI" --profile "$PROFILE"
+          mkdir -p ../out
+          cp target/android/starling-0.8.0-${ABI}.apk ../out/starling-create-content-0.3.0-${ABI}.apk
+          cp packaging/android/bundled/create.hmod ../out/create.hmod
+          sha256sum ../out/*
+          ls -l ../out
       - uses: actions/upload-artifact@v4
         with:
-          name: starling-create-kinetics-v7a
+          name: starling-create-content-v7a
           path: out/
           retention-days: 14
