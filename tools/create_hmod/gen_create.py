@@ -7,8 +7,8 @@ Lee del jar SOLO la estructura (nombres de bloques e items, propiedades de estad
 declaraciones de registro. Las texturas, modelos y sonidos (All Rights Reserved) NO se copian: el manifiesto los
 descarga en el dispositivo desde Modrinth ([assets.fetch], comprobado por SHA-512).
 
-Alcance: contenido ESTATICO (bloques e items colocables/obtenibles). La cinetica, las maquinas y los menus de Create
-necesitan mods nativos (.hnmod) y la API de entidades de bloque (0.4) de Horizon, que todavia no existe.
+Alcance: bloques e items, red cinetica y las maquinas que Starling 26.3 implementa de forma nativa. Los menus y
+contraptions que el motor aun no implementa conservan su bloque y modelo, pero no su logica completa.
 """
 import json, os, re, sys, zipfile, hashlib, itertools
 
@@ -65,6 +65,122 @@ def is_full_block(z, name):
         return full_model(z, v.get("model"))
     except Exception:
         return False
+
+
+WOOD = ("water_wheel", "windmill", "hand_crank", "crate", "scaffold", "wood", "oak", "spruce", "birch",
+        "jungle", "acacia", "dark_oak", "mangrove", "cherry", "bamboo", "crimson", "warped", "belt", "table_cloth",
+        "cuckoo", "bearing")
+METAL = ("brass", "copper", "zinc", "iron", "netherite", "industrial", "steel", "gold")
+GLASSY = ("glass", "window")
+
+
+def sound_for(name):
+    """Bloque de vanilla cuyo sonido se parece al del bloque de Create (sin esto, la plantilla glass suena a cristal)."""
+    if any(k in name for k in GLASSY):
+        return "minecraft:glass"
+    if any(k in name for k in METAL):
+        return "minecraft:iron_block"
+    if any(k in name for k in WOOD):
+        return "minecraft:oak_planks"
+    return "minecraft:stone"
+
+
+# Partes que Starling todavia no anima: se dibujan quietas con la orientacion del bloque. Las que aparecen en
+# KINETIC se excluyen automaticamente porque el renderizador cinetico dibuja sus modelos giratorios.
+STATIC_PARTS = {
+    "mechanical_pump": ["mechanical_pump/cog"],
+    "flywheel": ["flywheel/flywheel"],
+    "mechanical_harvester": ["mechanical_harvester/blade"],
+    "mechanical_roller": ["mechanical_roller/wheel", "mechanical_roller/frame"],
+    "rope_pulley": ["rope_pulley/rope_coil"],
+    "hose_pulley": ["hose_pulley/hose_coil"],
+    "elevator_pulley": ["elevator_pulley/rope_coil"],
+}
+
+# Create's stress values (Create 6.0.10, AllBlocks.java). `stress` and `capacity` are per RPM.
+# Model names follow Starling's Kinetic declaration and are resolved from the fetched Create jar.
+KINETIC = {
+    "shaft": {"part": "shaft", "spins": True},
+    "cogwheel": {"part": "cogwheel", "spins": True},
+    "large_cogwheel": {"part": "large_cogwheel", "spins": True},
+    "gearbox": {"part": "gearbox", "half": "create:block/shaft_half"},
+    "creative_motor": {"part": "motor", "rpm": 32, "half": "create:block/shaft_half", "capacity": 16384},
+    "hand_crank": {"part": "crank", "rpm": 32, "extra": "create:block/hand_crank/handle",
+                   "extra_facing": "north", "capacity": 8},
+    "mechanical_drill": {"part": "drill", "spins": True, "stress": 4},
+    "crushing_wheel": {"part": "crushing_wheel", "spins": True, "stress": 8},
+    "millstone": {"part": "millstone", "spins": True, "stress": 4},
+    "mechanical_press": {"part": "press", "head": "create:block/mechanical_press/head", "stress": 8},
+    "mechanical_mixer": {"part": "mixer", "head": "create:block/mechanical_mixer/head",
+                         "pole": "create:block/mechanical_mixer/pole", "stress": 4},
+    "encased_fan": {"part": "fan", "spins": True, "stress": 2},
+    "water_wheel": {"part": "water_wheel", "spins": True, "capacity": 32},
+    "large_water_wheel": {"part": "water_wheel", "spins": True, "capacity": 128},
+    "clutch": {"part": "clutch"},
+    "gearshift": {"part": "gearshift"},
+    "belt": {"part": "belt", "models": [
+        "create:block/belt/start", "create:block/belt/middle", "create:block/belt/end",
+        "create:block/belt/start_bottom", "create:block/belt/middle_bottom", "create:block/belt/end_bottom",
+        "create:block/belt/diagonal_start", "create:block/belt/diagonal_middle", "create:block/belt/diagonal_end",
+        "create:block/belt_pulley"]},
+    "mechanical_saw": {"part": "saw", "models": [
+        "create:block/mechanical_saw/blade_horizontal_inactive",
+        "create:block/mechanical_saw/blade_horizontal_active",
+        "create:block/mechanical_saw/blade_horizontal_reversed",
+        "create:block/mechanical_saw/blade_vertical_inactive",
+        "create:block/mechanical_saw/blade_vertical_active",
+        "create:block/mechanical_saw/blade_vertical_reversed"], "stress": 4},
+    "mechanical_bearing": {"part": "bearing", "models": ["create:block/bearing/top"], "stress": 4},
+    "windmill_bearing": {"part": "bearing", "models": ["create:block/bearing/top_wooden"], "capacity": 512},
+    "mechanical_arm": {"part": "arm", "models": [
+        "create:block/mechanical_arm/base", "create:block/mechanical_arm/lower_body",
+        "create:block/mechanical_arm/upper_body", "create:block/mechanical_arm/claw_base",
+        "create:block/mechanical_arm/upper_claw_grip", "create:block/mechanical_arm/lower_claw_grip"], "stress": 2},
+}
+
+MACHINES = {
+    "depot": "depot",
+    "basin": "basin",
+    "belt": "belt",
+    "blaze_burner": "burner",
+    "andesite_funnel": "funnel", "brass_funnel": "funnel",
+    "andesite_belt_funnel": "funnel", "brass_belt_funnel": "funnel",
+    "chute": "chute", "smart_chute": "chute",
+}
+
+BURNER_MODELS = [
+    "create:block/blaze_burner/blaze/inert", "create:block/blaze_burner/blaze/idle",
+    "create:block/blaze_burner/blaze/active", "create:block/blaze_burner/blaze/super",
+    "create:block/blaze_burner/blaze/super_active", "create:block/blaze_burner/rods_small",
+    "create:block/blaze_burner/rods_large", "create:block/blaze_burner/superheated_rods_small",
+    "create:block/blaze_burner/superheated_rods_large", "create:block/blaze_burner/flame",
+]
+
+
+def with_static_parts(z, names, name, spec):
+    """Blockstate `variants` -> `multipart`: modelo base y partes quietas que Starling aun no anima."""
+    variants = spec.get("variants")
+    if not variants or "multipart" in spec:
+        return None
+    parts = []
+    for key, v in variants.items():
+        if isinstance(v, list):
+            v = v[0]
+        model = v.get("model", "")
+        rot = {k: v[k] for k in ("x", "y") if k in v}
+        when = {}
+        if key:
+            for kv in key.split(","):
+                k, _, val = kv.partition("=")
+                when[k] = val
+        extra = [part for part in STATIC_PARTS[name]
+                 if f"assets/{NS}/models/block/{part}.json" in names]
+        for m in [model] + [f"{NS}:block/{e}" for e in extra]:
+            part = {"apply": {"model": m, **rot}}
+            if when:
+                part["when"] = dict(when)
+            parts.append(part)
+    return {"multipart": parts}
 
 
 def collect(spec, props):
@@ -150,10 +266,18 @@ def main(jar, out):
         # Un bloque que no llena el cubo no usa una plantilla opaca: taparia las caras de los vecinos
         # (el bloque de abajo se veria invisible).
         template = "minecraft:stone" if is_full_block(z, name) else "minecraft:glass"
-        b = {"template": template, "properties": {"hardness": 2.0}, "item": has_item}
+        b = {"template": template, "properties": {"hardness": 2.0, "sounds": sound_for(name)}, "item": has_item}
         if sp:
             b["state_properties"] = sp
             b["default_state"] = default
+        if name in KINETIC:
+            b["kinetic"] = KINETIC[name]
+            if KINETIC[name].get("spins"):
+                b["properties"]["render_shape"] = "ENTITYBLOCK_ANIMATED"
+        if name in MACHINES:
+            b["machine"] = MACHINES[name]
+        if name == "blaze_burner":
+            b["models"] = BURNER_MODELS
         w(f"data/{NS}/horizon/block/{name}.json", b)
         if has_item:
             w(f"data/{NS}/loot_table/blocks/{name}.json", {
@@ -165,42 +289,17 @@ def main(jar, out):
         w(f"data/{NS}/horizon/item/{name}.json", {"template": "minecraft:stick"})
     w("data/minecraft/tags/block/mineable/pickaxe.json", {"values": [f"{NS}:{b}" for b in sorted(block_names)]})
 
-    # --- Cinetica: ejes y engranajes los dibuja el mod nativo create_kinetics (pieza giratoria). ---
-    # El bloque en si no se dibuja (modelo vacio, plantilla que no tapa a los vecinos) y la pieza que gira
-    # es un bloque oculto (`*_rotor`) que usa los modelos originales del jar.
-    for name in ("shaft", "cogwheel"):
+    # Partes de maquinas que el motor aun no anima: modelos quietos de respaldo.
+    for name in STATIC_PARTS:
         if name not in block_names:
             continue
-        p = os.path.join(out, f"data/{NS}/horizon/block/{name}.json")
-        b = json.load(open(p))
-        b["template"] = "minecraft:glass"
-        w(f"data/{NS}/horizon/block/{name}.json", b)
-        w(f"assets/{NS}/blockstates/{name}.json", {"variants": {
-            f"axis={a}": {"model": f"{NS}:block/empty"} for a in ("x", "y", "z")}})
-        rot = {"x": {"x": 90, "y": 90}, "y": {}, "z": {"x": 90, "y": 180}}
-        w(f"assets/{NS}/blockstates/{name}_rotor.json", {"variants": {
-            f"axis={a}": {"model": f"{NS}:block/{name}", **rot[a]} for a in ("x", "y", "z")}})
-        w(f"data/{NS}/horizon/block/{name}_rotor.json", {
-            "template": "minecraft:stone", "properties": {"hardness": 2.0}, "item": False,
-            "state_properties": {"axis": {"type": "enum", "values": ["y", "x", "z"]}},
-            "default_state": {"axis": "y"}})
-    w(f"assets/{NS}/models/block/empty.json", {"elements": []})
-
-    # Motor creativo: el cuerpo se dibuja como siempre; su eje corto gira (create_kinetics) como el bloque
-    # oculto `creative_motor_rotor`, con el medio eje original (`shaft_half`, que sale hacia el sur).
-    if "creative_motor" in block_names:
-        p = os.path.join(out, f"data/{NS}/horizon/block/creative_motor.json")
-        b = json.load(open(p))
-        b["template"] = "minecraft:glass"
-        w(f"data/{NS}/horizon/block/creative_motor.json", b)
-        turn = {"south": {}, "west": {"y": 90}, "north": {"y": 180}, "east": {"y": 270},
-                "up": {"x": 90}, "down": {"x": 270}}
-        w(f"assets/{NS}/blockstates/creative_motor_rotor.json", {"variants": {
-            f"facing={f}": {"model": f"{NS}:block/shaft_half", **t} for f, t in turn.items()}})
-        w(f"data/{NS}/horizon/block/creative_motor_rotor.json", {
-            "template": "minecraft:stone", "properties": {"hardness": 2.0}, "item": False,
-            "state_properties": {"facing": {"type": "enum", "values": sorted(turn)}},
-            "default_state": {"facing": "south"}})
+        try:
+            spec = with_static_parts(z, set(names), name, jload(z.read(f"assets/{NS}/blockstates/{name}.json")))
+        except Exception as e:
+            print("sin partes:", name, e)
+            continue
+        if spec:
+            w(f"assets/{NS}/blockstates/{name}.json", spec)
 
     tab_items = [f"{NS}:{b}" for b, _ in blocks if b in item_models] + [f"{NS}:{i}" for i in items]
     icon = f"{NS}:andesite_alloy" if "andesite_alloy" in items else tab_items[0]
@@ -210,8 +309,8 @@ def main(jar, out):
     size = os.path.getsize(jar)
     manifest = f'''id = "{NS}"
 name = "Create (contenido)"
-version = "0.1.0"
-description = "Bloques e items de Create 1.21.1 para Horizon 26.3. Solo contenido estatico: sin cinetica ni maquinas todavia."
+version = "0.3.0"
+description = "Create 6.0.10 para Horizon 26.3: red cinetica, fuentes, maquinas y bloques de contenido."
 authors = ["Creators of Create (codigo MIT)"]
 api = "0.2"
 side = "both"
@@ -227,7 +326,10 @@ take = ["assets/{NS}/"]
 '''
     w("horizon-mod.toml", manifest)
     print(json.dumps({"bloques": len(blocks), "items": len(items), "omitidos": len(skipped),
-                      "con_propiedades": sum(1 for _, (sp, _) in blocks if sp), "sha512": sha[:16], "size": size}))
+                      "con_propiedades": sum(1 for _, (sp, _) in blocks if sp),
+                      "cineticos": sum(1 for n in KINETIC if n in block_names),
+                      "maquinas": sum(1 for n in MACHINES if n in block_names),
+                      "sha512": sha[:16], "size": size}))
     for n, why in skipped[:15]:
         print("omitido", n, why)
 
